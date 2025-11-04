@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Test - User: {{ user_id }}</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f4f7f6; }
+        h1 { color: #333; }
+        #messages { 
+            border: 1px solid #ccc; 
+            padding: 10px; 
+            height: 400px; 
+            overflow-y: scroll; 
+            background: #ffffff; 
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+        p { margin: 5px 0; padding: 8px; border-radius: 5px; }
+        .bot { 
+            background-color: #e1f5fe; 
+            color: #01579b; 
+            align-self: flex-start; 
+        }
+        /* Status/Error messages will be hidden from the UI */
+        .status { display: none; }
+        .error { display: none; }
+        .system-connect { display: none; }
+    </style>
+</head>
+<body>
+    <h1>WebSocket Test for User: {{ user_id }}</h1>
+    <p><b>Instructions:</b></p>
+    <ol>
+        <li>Open <a href="http://localhost:8000/docs" target="_blank">the API docs</a> in a new tab.</li>
+        <li>Find <code>POST /api/start_interview_files/{user_id}</code>. Enter <strong><code>{{ user_id }}</code></strong> as the <code>user_id</code> and upload your resume/JD files to start.</li>
+        <li>Watch here for the first question.</li>
+        <li>Find <code>POST /api/submit_answer_audio/{user_id}</code>. Enter <strong><code>{{ user_id }}</code></strong> and upload an audio file to answer.</li>
+        <li>Watch here for the next question. (Status updates are hidden, but visible in the browser's F12 Console).</li>
+    </ol>
+    <hr>
+    <h3>Live Message Log:</h3>
+    <div id="messages"></div>
+
+    <script>
+        const userId = "{{ user_id }}";
+        const ws = new WebSocket(`ws://localhost:8000/ws/${userId}`); 
+        const messagesDiv = document.getElementById('messages');
+
+        function addMessage(text, type = 'status') {
+            const p = document.createElement('p');
+            p.className = type;
+            p.innerHTML = text;
+            messagesDiv.appendChild(p);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight; // Auto-scroll
+        }
+
+        ws.onopen = function(event) {
+            console.log("WebSocket connection opened");
+            addMessage("<strong>System:</strong> WebSocket Connected", "system-connect");
+        };
+
+        ws.onmessage = function(event) {
+            // Log EVERY message to the browser's console (F12) for debugging
+            console.log("Message from server: ", event.data);
+            const messageData = JSON.parse(event.data);
+            
+            // --- THIS IS THE FIX ---
+            // Only add the message to the screen if it's a "bot_message"
+            if (messageData.type === "bot_message") {
+                const botText = messageData.data.text || JSON.stringify(messageData.data);
+                addMessage(`<strong>${messageData.sender || 'Bot'}:</strong> ${botText}`, "bot");
+            } 
+            // We no longer have an 'else' block, so status/error messages
+            // are logged to the console but not added to the HTML.
+            // --- END OF FIX ---
+        };
+
+        ws.onclose = function(event) {
+            console.log("WebSocket connection closed");
+            addMessage("<strong>System:</strong> WebSocket Disconnected", "error");
+        };
+
+        ws.onerror = function(event) {
+            console.error("WebSocket error:", event);
+            addMessage("<strong>System:</strong> WebSocket connection error", "error");
+        };
+    </script>
+</body>
+</html>
